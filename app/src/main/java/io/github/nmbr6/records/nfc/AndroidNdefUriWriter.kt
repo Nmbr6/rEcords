@@ -22,33 +22,8 @@ sealed interface NdefWriteResult {
     data class Failure(val cause: Throwable) : NdefWriteResult
 }
 
-sealed interface NdefVerifyResult {
-    data object Matches : NdefVerifyResult
-    data class Different(val actualNdefHex: String?) : NdefVerifyResult
-    data object NdefNotSupported : NdefVerifyResult
-    data class Failure(val cause: Throwable) : NdefVerifyResult
-}
-
 /** Writes only the public HTTPS URI, so scanning does not require rEcords to be installed. */
 class AndroidNdefUriWriter {
-    fun verify(tag: Tag, link: SpotifyContentLink): NdefVerifyResult {
-        val ndef = Ndef.get(tag) ?: return NdefVerifyResult.NdefNotSupported
-        val expectedBytes = NdefMessage(arrayOf(NdefRecord.createUri(link.canonicalUrl))).toByteArray()
-        return try {
-            ndef.connect()
-            val actualBytes = ndef.ndefMessage?.toByteArray()
-            if (actualBytes != null && actualBytes.contentEquals(expectedBytes)) {
-                NdefVerifyResult.Matches
-            } else {
-                NdefVerifyResult.Different(actualBytes?.toHex())
-            }
-        } catch (error: Exception) {
-            NdefVerifyResult.Failure(error)
-        } finally {
-            runCatching { ndef.close() }
-        }
-    }
-
     fun writeAndVerify(
         tag: Tag,
         link: SpotifyContentLink,

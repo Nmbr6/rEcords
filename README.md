@@ -7,25 +7,27 @@ The intended experience is:
 
 1. Share an album or playlist from Spotify to rEcords.
 2. Preview its 200 x 200 e-paper cover.
-3. Hold the phone over the display once to program the Spotify link and image.
+3. Tap **Write rEcord** and hold the phone over the display once. The cover is
+   written first and the Spotify link is written last.
 4. Later, tap the display with a phone to open the Spotify page. rEcords should
    not need to be installed on the reading phone.
 
 ## Current state
 
-This repository now contains a configured Android/Compose app, a tested
-Spotify album/playlist link parser, a standard NDEF URI writer, an isolated
-e-paper writer contract, CI configuration, and the product/engineering plan.
-The Pixel 9a diagnostic and Spotify share capture are verified on the physical
-`FSTN11m` tag. The current test build can also replace the factory NDEF record
-with the shared Spotify URL after an explicit confirmation, restricts writing
-to the known Waveshare identifiers, backs up the old message, and verifies the
-new message by reading it back. Spotify oEmbed supplies the title and unmodified
-cover preview without requiring Spotify account login. The Waveshare image
-can now be previewed using the exact 200 x 200 monochrome conversion intended
-for the display. The first guarded SDK type-8 image transfer has succeeded on
-the Pixel 9a and physical `FSTN11m` display. The vendor binary remains local and
-gitignored while its redistribution terms are unresolved.
+This repository contains a configured Android/Compose app, a tested Spotify
+album/playlist link parser, cover metadata and rendering, a standard NDEF URI
+writer, an isolated Waveshare adapter, CI configuration, and the
+product/engineering plan. The complete one-hold flow is verified on a Pixel 9a
+and the `FSTN11m` tag: Spotify sharing and pasting, oEmbed cover loading, exact
+200 x 200 monochrome conversion, SDK type-8 display transfer, NDEF
+write/read-back, and a normal tap that opens the Spotify link.
+
+The current test build combines those operations into one image-first,
+link-last session. It starts without a confirmation dialog, offers **Cancel**
+while waiting for the tag, reports image-transfer progress, and keeps NFC
+reader mode active after success until the user removes the tag. The vendor
+binary remains local and gitignored while its redistribution terms are
+unresolved.
 
 Start with:
 

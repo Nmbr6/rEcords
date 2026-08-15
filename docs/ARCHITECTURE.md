@@ -9,11 +9,11 @@ flowchart LR
     OEmbed --> Image["Crop, scale, and dither to 200 x 200"]
     Image --> Preview["User preview"]
     Preview --> Session["NFC programming session"]
-    Session --> NDEF["Replace NDEF with public HTTPS URI"]
     Session --> EPD["Waveshare NFC-A image transfer"]
+    EPD --> NDEF["Replace NDEF with public HTTPS URI"]
     NDEF --> Verify["Read link back"]
-    EPD --> Verify
-    Verify --> Done["Success or retry guidance"]
+    Verify --> Remove["Keep reader mode active until tag is removed"]
+    Remove --> Done["Success or retry guidance"]
 ```
 
 The NDEF and display writes use the same antenna but different protocols. The
@@ -53,23 +53,27 @@ Keeping this module platform-free makes URL/security behavior fast to test.
 - Vendor classes are confined to one adapter package. UI and domain code do not
   depend on obfuscated SDK symbols.
 - NFC and image transfer run off the main thread. UI state is driven by explicit
-  steps such as waiting, writing link, writing image, verifying, and retryable
-  failure.
+  steps such as waiting, writing image, writing link, waiting for removal, and
+  retryable failure.
 
 ## Programming transaction
 
-The preferred order is provisional:
+The implemented order is:
 
 1. Detect an NFC-A/NDEF tag in foreground reader mode.
-2. Record the tag identity and capabilities.
-3. Replace the factory NDEF message with the canonical Spotify URI.
-4. Close `Ndef`; open the display transport through `NfcA`.
-5. Send the bitmap and report vendor progress.
-6. If the tag remains present, reconnect through `Ndef` and verify the URI.
+2. Check the tag identity and required technologies.
+3. Send the bitmap through the display transport and report vendor progress.
+4. After the display transfer closes, connect through `Ndef`.
+5. Replace the factory NDEF message with the canonical Spotify URI and read it
+   back for verification.
+6. Keep foreground reader mode active while the tag remains against the phone.
+   This prevents Android from immediately dispatching the newly written URI.
+7. Ask the user to remove the tag before ending the programming session.
 
-The hardware spike must test both orders because an image update could reset or
-overwrite NDEF memory. The implementation should use the order that preserves
-both payloads most reliably, then verify the final state.
+The user may cancel while the app is waiting to detect a tag. Cancellation is
+not offered after image transfer starts because removing the tag mid-transfer
+can leave a partial e-paper image. A link failure after a successful cover write
+is reported as partial completion and can be retried.
 
 ## Metadata strategy
 
@@ -102,4 +106,3 @@ Failures are categorized, not flattened into “try again”:
 - Partial completion (link written but image failed, or vice versa).
 
 Partial completion must be shown honestly and be safely retryable.
-

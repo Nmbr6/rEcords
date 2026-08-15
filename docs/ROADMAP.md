@@ -10,7 +10,8 @@ Goal: prove the two-payload concept before building around it.
 - [x] Confirm SDK model type `8`. The physical tag reports UID text `FSTN11m`, while
   the fork recognizes `FSTN10m`; support both until model detection is stronger.
 - [x] Back up the factory AAR.
-- Replace it with a short HTTPS URI and test scanning with rEcords absent.
+- [x] Replace it with a Spotify HTTPS URI and test normal scanning without
+  requiring rEcords to handle the tap.
 - [x] Test link-then-image; test image-then-link and determine whether either operation
   destroys the other payload.
 - Test foreground reader mode and repeated writes on the target Android phones.
@@ -44,10 +45,10 @@ physical case variants.
 
 ## Phase 3 — transactional NFC programming
 
-- Implement reader-mode lifecycle and tag capability inspection.
-- Integrate the approved Waveshare SDK behind `EpaperDisplayWriter`.
-- Implement the validated NDEF/image ordering, progress, cancellation policy,
-  and read-back verification.
+- [x] Implement reader-mode lifecycle and tag capability inspection.
+- [x] Integrate the local Waveshare SDK behind `EpaperDisplayWriter`.
+- [x] Implement image-first/link-last ordering, progress, cancellation while
+  waiting, and NDEF read-back verification.
 - Add partial-success recovery and bounded retries for `TagLostException`,
   timeout, and NFC service failures.
 - Ensure only one write session can run at a time.

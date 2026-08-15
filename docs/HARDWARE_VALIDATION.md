@@ -66,6 +66,12 @@ also completed successfully on the Pixel 9a and visibly updated the `FSTN11m`
 display. The tag needed to leave the NFC field briefly between the link and
 image operations before Android delivered a new reader callback.
 
+The integrated build now uses image-first/link-last ordering. It retains
+foreground reader mode after verifying the new URI and asks the user to remove
+the tag before finishing, preventing an immediate normal Android URI dispatch
+while the newly programmed tag is still touching the phone. This combined flow
+completed successfully on the Pixel 9a and `FSTN11m` tag on 2026-08-15.
+
 The complete logical record and reconstructed raw bytes are preserved in
 [the FSTN11m factory NDEF backup](hardware/FSTN11m_FACTORY_NDEF.md).
 
@@ -127,7 +133,7 @@ Pass: interrupted writes are recoverable without permanently bricking the tag.
 
 | Phone / Android | Tag / revision | Link write | Image write | One hold | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Google Pixel 9a / Android 17 (API 37) | White-case 1.54-inch / `FSTN11m` | Read, write, read-back, and normal-tap open confirmed | 200 × 200 monochrome/type `8` confirmed | Separate presentations confirmed | Remove tag briefly between operations |
+| Google Pixel 9a / Android 17 (API 37) | White-case 1.54-inch / `FSTN11m` | Read, write, read-back, and normal-tap open confirmed | 200 × 200 monochrome/type `8` confirmed | Integrated image-first flow confirmed once | Remove tag only after the app reports completion |
 
 Waveshare currently warns that its app does not support some Samsung, Google,
 and Sony phones. Treat every new phone model as unverified until it passes H5.

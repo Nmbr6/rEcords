@@ -48,13 +48,3 @@ interface EpaperDisplayWriter {
         onProgress: (Int) -> Unit,
     ): EpaperWriteResult
 }
-
-/** Keeps the app buildable until the Waveshare JAR license and hardware path are verified. */
-class UnconfiguredEpaperDisplayWriter : EpaperDisplayWriter {
-    override suspend fun write(
-        tag: Tag,
-        bitmap: Bitmap,
-        profile: EpaperProfile,
-        onProgress: (Int) -> Unit,
-    ): EpaperWriteResult = EpaperWriteResult.VendorSdkNotInstalled
-}

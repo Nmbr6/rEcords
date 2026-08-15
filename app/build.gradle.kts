@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.nmbr6.records"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6.0-dev"
+        versionCode = 7
+        versionName = "0.7.0-dev"
     }
 
     buildTypes {
