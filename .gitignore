@@ -1,0 +1,29 @@
+# Android Studio / IntelliJ
+.idea/
+*.iml
+
+# Gradle
+.gradle/
+**/build/
+
+# Android SDK path and signing material
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Vendor binaries are installed locally after their license/provenance is verified.
+app/libs/waveshare-nfc/*.jar
+
+# Temporary reference checkouts used during research.
+.tmp-reference-*/
+
+# Images attached to local Codex conversations.
+.codex-remote-attachments/
+
+# Locally packaged test APKs.
+/rEcords-test.apk

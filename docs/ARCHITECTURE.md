@@ -1,0 +1,105 @@
+# Architecture
+
+## Proposed data flow
+
+```mermaid
+flowchart LR
+    Spotify["Spotify share"] --> Parser["Allowlist and canonicalize link"]
+    Parser --> OEmbed["Spotify oEmbed metadata"]
+    OEmbed --> Image["Crop, scale, and dither to 200 x 200"]
+    Image --> Preview["User preview"]
+    Preview --> Session["NFC programming session"]
+    Session --> NDEF["Replace NDEF with public HTTPS URI"]
+    Session --> EPD["Waveshare NFC-A image transfer"]
+    NDEF --> Verify["Read link back"]
+    EPD --> Verify
+    Verify --> Done["Success or retry guidance"]
+```
+
+The NDEF and display writes use the same antenna but different protocols. The
+NDEF link uses Android's standard `Ndef` technology. The bitmap uses lower-level
+`NfcA` commands hidden behind Waveshare's SDK. They must never hold concurrent
+connections to the same `Tag` object.
+
+## Modules
+
+### `core`
+
+Pure Kotlin, Android-free domain logic:
+
+- Spotify share parsing and canonicalization.
+- Supported entity models.
+- Later: metadata interfaces and image-planning parameters that do not require
+  Android graphics types.
+
+Keeping this module platform-free makes URL/security behavior fast to test.
+
+### `app`
+
+- Compose UI and Sharesheet entry point.
+- Short-link resolution and Spotify oEmbed client.
+- Android bitmap rendering and deterministic dithering.
+- NFC reader-mode lifecycle and NDEF writer.
+- The `EpaperDisplayWriter` port and Waveshare-specific adapter.
+
+## Boundaries
+
+- Only exact `open.spotify.com`, `www.open.spotify.com`, and `spotify.link`
+  hosts are accepted. Tracking parameters are removed from canonical long URLs.
+- Only album and playlist entities reach the programming screen.
+- The tag stores one well-known URI NDEF record and no Android Application
+  Record. This is what allows a reading phone to use Spotify or the web without
+  rEcords.
+- Vendor classes are confined to one adapter package. UI and domain code do not
+  depend on obfuscated SDK symbols.
+- NFC and image transfer run off the main thread. UI state is driven by explicit
+  steps such as waiting, writing link, writing image, verifying, and retryable
+  failure.
+
+## Programming transaction
+
+The preferred order is provisional:
+
+1. Detect an NFC-A/NDEF tag in foreground reader mode.
+2. Record the tag identity and capabilities.
+3. Replace the factory NDEF message with the canonical Spotify URI.
+4. Close `Ndef`; open the display transport through `NfcA`.
+5. Send the bitmap and report vendor progress.
+6. If the tag remains present, reconnect through `Ndef` and verify the URI.
+
+The hardware spike must test both orders because an image update could reset or
+overwrite NDEF memory. The implementation should use the order that preserves
+both payloads most reliably, then verify the final state.
+
+## Metadata strategy
+
+Spotify's oEmbed response supplies a title and thumbnail for supported links and
+does not require a client secret. This keeps the first release free of Spotify
+login and secret management. Short `spotify.link` URLs must first be resolved
+over HTTPS and revalidated against the host/entity allowlist.
+
+## Image strategy
+
+1. Download the highest practical square cover returned by the approved
+   metadata flow.
+2. Center-crop, then scale to exactly 200 x 200.
+3. Offer a full-bleed default; do not add text for the MVP.
+4. Apply deterministic contrast and Floyd-Steinberg-style dithering.
+5. Start with black/white output, which is a safe subset of the listed
+   red/black/white palette. Add red only after physical comparison tests.
+6. Validate every output pixel before it reaches the vendor adapter.
+
+## Failure model
+
+Failures are categorized, not flattened into “try again”:
+
+- Unsupported or malformed Spotify share.
+- Network/metadata/cover failure.
+- NFC unavailable or disabled.
+- Wrong tag or unsupported technology.
+- NDEF read-only, too small, or failed verification.
+- Display connection, transfer, tag-lost, timeout, or SDK error.
+- Partial completion (link written but image failed, or vice versa).
+
+Partial completion must be shown honestly and be safely retryable.
+
