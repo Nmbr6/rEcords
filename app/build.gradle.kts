@@ -49,7 +49,10 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
-    implementation(files("libs/waveshare-nfc/NFC.jar"))
+    val localWaveshareSdk = file("libs/waveshare-nfc/NFC.jar")
+    if (localWaveshareSdk.exists()) {
+        implementation(files(localWaveshareSdk))
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
