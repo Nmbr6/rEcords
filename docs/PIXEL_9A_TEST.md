@@ -1,6 +1,6 @@
 # Pixel 9a programming test
 
-Version `0.7.0-dev` combines the verified cover and Spotify-link operations into
+Version `0.8.0-dev` combines the verified cover and Spotify-link operations into
 one programming session. It writes the e-paper image first and the NDEF link
 last so a tag already containing a Spotify link does not open it before the
 cover transfer starts.
@@ -24,6 +24,9 @@ the app saves another private backup immediately before writing.
 1. Share an album or playlist from Spotify to rEcords.
 2. Confirm the title and use **Original** / **E-paper preview** to compare the
    source cover with its 200 x 200 monochrome rendering.
+   Optionally tap **Choose image**, select a wide or tall photo from the phone,
+   and confirm the e-paper preview uses a centered square crop without
+   stretching or white bars.
 3. Tap **Write rEcord**. There is no confirmation dialog.
 4. Before presenting the tag, confirm that the button has become **Cancel**.
    Tap it once to test cancellation, then tap **Write rEcord** again.
@@ -39,8 +42,8 @@ The expected result is that Android opens the shared page in Spotify or offers
 to open it and the e-paper shows the matching cover.
 
 Instead of sharing, copy an album or playlist URL, open rEcords, and tap
-**Paste from clipboard**. The link remains editable before selecting
-**Use this link**.
+**Paste** inside the link field. The link remains editable before selecting
+**Use link**.
 
 An interrupted transfer can leave a noisy or incomplete display image. It should
 be recoverable by retrying a complete transfer while keeping the devices still.

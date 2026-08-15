@@ -36,6 +36,8 @@ correct metadata preview without Spotify credentials.
 
 - Fetch and cache cover bytes only for the active programming session.
 - [x] Add aspect-preserving fit, exact 200 x 200 scaling, and monochrome dithering.
+- [x] Center-crop non-square sources and allow a session image to be selected
+  from the phone.
 - Add palette validation and golden-image tests.
 - Compare monochrome and red-aware conversions on physical displays.
 - Provide orientation/hold guidance using the real antenna position.

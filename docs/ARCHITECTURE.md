@@ -7,6 +7,7 @@ flowchart LR
     Spotify["Spotify share"] --> Parser["Allowlist and canonicalize link"]
     Parser --> OEmbed["Spotify oEmbed metadata"]
     OEmbed --> Image["Crop, scale, and dither to 200 x 200"]
+    File["Optional image from phone"] --> Image
     Image --> Preview["User preview"]
     Preview --> Session["NFC programming session"]
     Session --> EPD["Waveshare NFC-A image transfer"]
@@ -84,9 +85,9 @@ over HTTPS and revalidated against the host/entity allowlist.
 
 ## Image strategy
 
-1. Download the highest practical square cover returned by the approved
-   metadata flow.
-2. Center-crop, then scale to exactly 200 x 200.
+1. Download the highest practical cover returned by the approved metadata flow,
+   or decode an image chosen through Android's system file picker.
+2. Center-crop non-square sources, then scale the square to exactly 200 x 200.
 3. Offer a full-bleed default; do not add text for the MVP.
 4. Apply deterministic contrast and Floyd-Steinberg-style dithering.
 5. Start with black/white output, which is a safe subset of the listed

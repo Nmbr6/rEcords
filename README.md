@@ -6,7 +6,7 @@ tap-to-open record on the Waveshare 1.54-inch NFC-powered e-paper display.
 The intended experience is:
 
 1. Share an album or playlist from Spotify to rEcords.
-2. Preview its 200 x 200 e-paper cover.
+2. Preview its 200 x 200 e-paper cover, or choose another image from the phone.
 3. Tap **Write rEcord** and hold the phone over the display once. The cover is
    written first and the Spotify link is written last.
 4. Later, tap the display with a phone to open the Spotify page. rEcords should
@@ -20,7 +20,9 @@ writer, an isolated Waveshare adapter, CI configuration, and the
 product/engineering plan. The complete one-hold flow is verified on a Pixel 9a
 and the `FSTN11m` tag: Spotify sharing and pasting, oEmbed cover loading, exact
 200 x 200 monochrome conversion, SDK type-8 display transfer, NDEF
-write/read-back, and a normal tap that opens the Spotify link.
+write/read-back, and a normal tap that opens the Spotify link. Non-square
+sources are center-cropped before conversion so they are not stretched or
+letterboxed.
 
 The current test build combines those operations into one image-first,
 link-last session. It starts without a confirmation dialog, offers **Cancel**

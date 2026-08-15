@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
@@ -36,6 +37,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +55,7 @@ import androidx.lifecycle.lifecycleScope
 import io.github.nmbr6.records.epaper.EpaperPreviewRenderer
 import io.github.nmbr6.records.epaper.EpaperWriteResult
 import io.github.nmbr6.records.epaper.ReflectiveWaveshareEpaperWriter
+import io.github.nmbr6.records.epaper.SelectedImageDecoder
 import io.github.nmbr6.records.epaper.Waveshare154BProfile
 import io.github.nmbr6.records.nfc.AndroidNdefUriWriter
 import io.github.nmbr6.records.nfc.NdefWriteResult
@@ -81,6 +84,7 @@ private sealed interface SpotifyPreviewUiState {
     data class Success(
         val link: SpotifyContentLink,
         val preview: SpotifyPreview,
+        val sourceImage: Bitmap,
         val epaperPreview: Bitmap,
     ) : SpotifyPreviewUiState
     data class Failed(val message: String) : SpotifyPreviewUiState
@@ -101,6 +105,7 @@ class MainActivity : ComponentActivity() {
     private var manualLinkText by mutableStateOf("")
     private var spotifyPreviewState by mutableStateOf<SpotifyPreviewUiState>(SpotifyPreviewUiState.Idle)
     private var showEpaperPreview by mutableStateOf(true)
+    private var imageSelectionInProgress by mutableStateOf(false)
     private var programmingState by mutableStateOf<ProgrammingUiState>(ProgrammingUiState.Idle)
 
     private var pendingRequest: ProgrammingRequest? = null
@@ -111,6 +116,9 @@ class MainActivity : ComponentActivity() {
     private var previewJob: Job? = null
     private val nfcAdapter: NfcAdapter? by lazy {
         getSystemService(NfcManager::class.java)?.defaultAdapter
+    }
+    private val chooseImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) selectCustomImage(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,12 +132,14 @@ class MainActivity : ComponentActivity() {
                     manualLinkText = manualLinkText,
                     spotifyPreviewState = spotifyPreviewState,
                     showEpaperPreview = showEpaperPreview,
+                    imageSelectionInProgress = imageSelectionInProgress,
                     programmingState = programmingState,
                     onManualLinkChanged = { manualLinkText = it },
                     onUseManualLink = ::useManualLink,
                     onPasteFromClipboard = ::pasteFromClipboard,
                     onShowOriginal = { showEpaperPreview = false },
                     onShowEpaperPreview = { showEpaperPreview = true },
+                    onChooseImage = { chooseImageLauncher.launch("image/*") },
                     onStartProgramming = ::startProgramming,
                     onCancelWaiting = ::cancelWaiting,
                     onFinishAfterRemoval = ::finishAfterRemoval,
@@ -198,6 +208,7 @@ class MainActivity : ComponentActivity() {
         shareResult = parsed
         programmingState = ProgrammingUiState.Idle
         previewJob?.cancel()
+        imageSelectionInProgress = false
         showEpaperPreview = true
         if (parsed is SpotifyLinkParseResult.Supported) {
             loadSpotifyPreview(parsed.link)
@@ -214,13 +225,51 @@ class MainActivity : ComponentActivity() {
                     val loadedPreview = spotifyOEmbedClient.fetchPreview(link)
                     loadedPreview to EpaperPreviewRenderer.renderMonochrome(loadedPreview.thumbnail)
                 }
-                spotifyPreviewState = SpotifyPreviewUiState.Success(link, preview, epaperPreview)
+                spotifyPreviewState = SpotifyPreviewUiState.Success(
+                    link = link,
+                    preview = preview,
+                    sourceImage = preview.thumbnail,
+                    epaperPreview = epaperPreview,
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 spotifyPreviewState = SpotifyPreviewUiState.Failed(
                     error.message ?: "Could not load Spotify cover",
                 )
+            }
+        }
+    }
+
+    private fun selectCustomImage(uri: android.net.Uri) {
+        if (programmingState.isBusy()) return
+        val selectedFor = spotifyPreviewState as? SpotifyPreviewUiState.Success ?: return
+        previewJob?.cancel()
+        imageSelectionInProgress = true
+        previewJob = lifecycleScope.launch {
+            try {
+                val (sourceImage, epaperPreview) = withContext(Dispatchers.IO) {
+                    val decoded = SelectedImageDecoder.decode(contentResolver, uri)
+                    decoded to EpaperPreviewRenderer.renderMonochrome(decoded)
+                }
+                val current = spotifyPreviewState as? SpotifyPreviewUiState.Success
+                if (current?.link == selectedFor.link) {
+                    spotifyPreviewState = current.copy(
+                        sourceImage = sourceImage,
+                        epaperPreview = epaperPreview,
+                    )
+                    showEpaperPreview = false
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    error.message ?: "Could not open that image",
+                    Toast.LENGTH_LONG,
+                ).show()
+            } finally {
+                imageSelectionInProgress = false
             }
         }
     }
@@ -422,12 +471,14 @@ private fun RecordsHome(
     manualLinkText: String,
     spotifyPreviewState: SpotifyPreviewUiState,
     showEpaperPreview: Boolean,
+    imageSelectionInProgress: Boolean,
     programmingState: ProgrammingUiState,
     onManualLinkChanged: (String) -> Unit,
     onUseManualLink: () -> Unit,
     onPasteFromClipboard: () -> Unit,
     onShowOriginal: () -> Unit,
     onShowEpaperPreview: () -> Unit,
+    onChooseImage: () -> Unit,
     onStartProgramming: (SpotifyContentLink, Bitmap) -> Unit,
     onCancelWaiting: () -> Unit,
     onFinishAfterRemoval: () -> Unit,
@@ -435,8 +486,9 @@ private fun RecordsHome(
     val link = (shareResult as? SpotifyLinkParseResult.Supported)?.link
     val epaperBitmap = (spotifyPreviewState as? SpotifyPreviewUiState.Success)
         ?.takeIf { it.link == link }
+        ?.takeUnless { imageSelectionInProgress }
         ?.epaperPreview
-    val busy = programmingState.isBusyForUi()
+    val busy = programmingState.isBusyForUi() || imageSelectionInProgress
 
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -451,11 +503,6 @@ private fun RecordsHome(
                 fontSize = 38.sp,
                 fontWeight = FontWeight.Black,
             )
-            Text(
-                text = "Turn a Spotify album or playlist into a tap-to-play e-paper record.",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
 
             SpotifyCoverPreview(
                 state = spotifyPreviewState,
@@ -468,15 +515,17 @@ private fun RecordsHome(
                 manualLinkText = manualLinkText,
                 previewState = spotifyPreviewState,
                 showEpaperPreview = showEpaperPreview,
+                imageSelectionInProgress = imageSelectionInProgress,
                 enabled = !busy,
                 onManualLinkChanged = onManualLinkChanged,
                 onUseManualLink = onUseManualLink,
                 onPasteFromClipboard = onPasteFromClipboard,
                 onShowOriginal = onShowOriginal,
                 onShowEpaperPreview = onShowEpaperPreview,
+                onChooseImage = onChooseImage,
             )
 
-            ProgrammingCard(
+            ProgrammingAction(
                 state = programmingState,
                 ready = link != null && epaperBitmap != null,
                 onStart = {
@@ -509,7 +558,7 @@ private fun SpotifyCoverPreview(
             SpotifyPreviewUiState.Loading -> CircularProgressIndicator()
             is SpotifyPreviewUiState.Success -> Image(
                 bitmap = (
-                    if (showEpaperPreview) state.epaperPreview else state.preview.thumbnail
+                    if (showEpaperPreview) state.epaperPreview else state.sourceImage
                     ).asImageBitmap(),
                 contentDescription = if (showEpaperPreview) {
                     "Black-and-white e-paper preview for ${state.preview.title}"
@@ -548,36 +597,38 @@ private fun SpotifyLinkCard(
     manualLinkText: String,
     previewState: SpotifyPreviewUiState,
     showEpaperPreview: Boolean,
+    imageSelectionInProgress: Boolean,
     enabled: Boolean,
     onManualLinkChanged: (String) -> Unit,
     onUseManualLink: () -> Unit,
     onPasteFromClipboard: () -> Unit,
     onShowOriginal: () -> Unit,
     onShowEpaperPreview: () -> Unit,
+    onChooseImage: () -> Unit,
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Choose Spotify music", style = MaterialTheme.typography.titleLarge)
-            Text("Paste an album or playlist link, or share it directly from Spotify.")
             OutlinedTextField(
                 value = manualLinkText,
                 onValueChange = onManualLinkChanged,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Album or playlist link") },
+                label = { Text("Paste link from Spotify") },
                 placeholder = { Text("https://open.spotify.com/album/…") },
+                trailingIcon = {
+                    TextButton(onClick = onPasteFromClipboard, enabled = enabled) {
+                        Text("Paste")
+                    }
+                },
                 singleLine = true,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onPasteFromClipboard, enabled = enabled) {
-                    Text("Paste")
-                }
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 Button(
                     onClick = onUseManualLink,
                     enabled = enabled && manualLinkText.isNotBlank(),
@@ -587,7 +638,7 @@ private fun SpotifyLinkCard(
             }
 
             when (result) {
-                null -> Text("Or choose rEcords from Spotify's Share menu.")
+                null -> Unit
                 SpotifyLinkParseResult.NoSupportedLink -> Text(
                     "Use a Spotify album or playlist link.",
                     color = MaterialTheme.colorScheme.error,
@@ -606,20 +657,33 @@ private fun SpotifyLinkCard(
                         SpotifyPreviewUiState.Loading -> Text("Loading cover…")
                         is SpotifyPreviewUiState.Success -> {
                             Text(previewState.preview.title, fontWeight = FontWeight.SemiBold)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 OutlinedButton(
                                     onClick = onShowOriginal,
                                     enabled = enabled && showEpaperPreview,
+                                    modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("Original")
+                                    Text("Original", maxLines = 1)
                                 }
                                 OutlinedButton(
                                     onClick = onShowEpaperPreview,
                                     enabled = enabled && !showEpaperPreview,
+                                    modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("E-paper")
+                                    Text("E-paper", maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = onChooseImage,
+                                    enabled = enabled,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Choose", maxLines = 1)
                                 }
                             }
+                            if (imageSelectionInProgress) Text("Preparing image…")
                         }
                         is SpotifyPreviewUiState.Failed -> Text(
                             "Cover failed: ${previewState.message}",
@@ -634,72 +698,90 @@ private fun SpotifyLinkCard(
 }
 
 @Composable
-private fun ProgrammingCard(
+private fun ProgrammingAction(
     state: ProgrammingUiState,
     ready: Boolean,
     onStart: () -> Unit,
     onCancelWaiting: () -> Unit,
     onFinishAfterRemoval: () -> Unit,
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    Column(
         modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Create your rEcord", style = MaterialTheme.typography.titleLarge)
-            when (state) {
-                ProgrammingUiState.Idle -> {
-                    Text("The cover is written first; the Spotify link is written and verified last.")
-                    Button(onClick = onStart, enabled = ready) { Text("Write rEcord") }
+        when (state) {
+            ProgrammingUiState.Idle -> Button(
+                onClick = onStart,
+                enabled = ready,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Create your rEcord")
+            }
+            ProgrammingUiState.WaitingForTag -> {
+                Text("Bring the e-paper tag to the back of your phone.")
+                OutlinedButton(
+                    onClick = onCancelWaiting,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Cancel")
                 }
-                ProgrammingUiState.WaitingForTag -> {
-                    Text("Waiting for the e-paper tag", fontWeight = FontWeight.Bold)
-                    Text("Move the tag away, then bring it to the upper back of the Pixel.")
-                    OutlinedButton(onClick = onCancelWaiting) { Text("Cancel") }
+            }
+            is ProgrammingUiState.WritingImage -> {
+                CircularProgressIndicator(modifier = Modifier.size(36.dp), strokeWidth = 4.dp)
+                Text(
+                    "Writing cover — ${state.progress}%",
+                    fontWeight = FontWeight.Bold,
+                )
+                Text("Keep the phone and tag completely still.")
+            }
+            ProgrammingUiState.WritingLink -> {
+                CircularProgressIndicator(modifier = Modifier.size(36.dp), strokeWidth = 4.dp)
+                Text("Saving Spotify link…", fontWeight = FontWeight.Bold)
+                Text("Keep the tag in place for one more moment.")
+            }
+            ProgrammingUiState.CompleteWaitingForRemoval -> {
+                Text(
+                    "rEcord complete",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text("Move the tag away from the phone before finishing.")
+                Button(
+                    onClick = onFinishAfterRemoval,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Tag removed — Done")
                 }
-                is ProgrammingUiState.WritingImage -> {
-                    CircularProgressIndicator(modifier = Modifier.size(36.dp), strokeWidth = 4.dp)
-                    Text(
-                        "${state.progress}%",
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Black,
-                    )
-                    Text("Writing cover. Keep the phone and tag completely still.")
+            }
+            ProgrammingUiState.Success -> {
+                Text(
+                    "Ready to play",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text("Tap the rEcord with any phone to open Spotify.")
+                OutlinedButton(
+                    onClick = onStart,
+                    enabled = ready,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Create another rEcord")
                 }
-                ProgrammingUiState.WritingLink -> {
-                    CircularProgressIndicator(modifier = Modifier.size(36.dp), strokeWidth = 4.dp)
-                    Text("Writing and verifying Spotify link…", fontWeight = FontWeight.Bold)
-                    Text("Keep the tag in place for one more moment.")
-                }
-                ProgrammingUiState.CompleteWaitingForRemoval -> {
-                    Text(
-                        "rEcord complete",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text("Move the tag completely away from the phone, then tap Done.")
-                    Button(onClick = onFinishAfterRemoval) { Text("Tag removed — Done") }
-                }
-                ProgrammingUiState.Success -> {
-                    Text(
-                        "Ready to play",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text("Tap the rEcord with this or another phone to open Spotify.")
-                    OutlinedButton(onClick = onStart, enabled = ready) { Text("Write again") }
-                }
-                is ProgrammingUiState.Failed -> {
-                    Text(
-                        if (state.imageWasWritten) "Cover written; link needs attention" else "Write failed",
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(state.message)
-                    Button(onClick = onStart, enabled = ready) { Text("Try again") }
+            }
+            is ProgrammingUiState.Failed -> {
+                Text(
+                    if (state.imageWasWritten) "Cover written; link needs attention" else "Write failed",
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(state.message)
+                Button(
+                    onClick = onStart,
+                    enabled = ready,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Try again")
                 }
             }
         }
