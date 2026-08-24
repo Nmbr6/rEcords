@@ -46,7 +46,8 @@ Keeping this module platform-free makes URL/security behavior fast to test.
 ## Boundaries
 
 - Only exact `open.spotify.com`, `www.open.spotify.com`, and `spotify.link`
-  hosts are accepted. Tracking parameters are removed from canonical long URLs.
+  hosts are accepted. Tracking parameters are removed from canonical long URLs,
+  and `/s/` links are resolved before they enter a programming session.
 - Only album and playlist entities reach the programming screen.
 - The tag stores one well-known URI NDEF record and no Android Application
   Record. This is what allows a reading phone to use Spotify or the web without
@@ -78,10 +79,11 @@ is reported as partial completion and can be retried.
 
 ## Metadata strategy
 
-Spotify's oEmbed response supplies a title and thumbnail for supported links and
-does not require a client secret. This keeps the first release free of Spotify
-login and secret management. Short `spotify.link` URLs must first be resolved
-over HTTPS and revalidated against the host/entity allowlist.
+Spotify's oEmbed response supplies a title, thumbnail, and canonical embed URL
+for supported links and does not require a client secret. This keeps the first
+release free of Spotify login and secret management. Short `spotify.link` and
+`open.spotify.com/s` URLs are resolved through oEmbed, then the returned entity
+is revalidated against the album/playlist allowlist.
 
 ## Image strategy
 

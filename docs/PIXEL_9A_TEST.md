@@ -1,6 +1,6 @@
 # Pixel 9a programming test
 
-Version `0.8.0-dev` combines the verified cover and Spotify-link operations into
+Version `0.9.0-dev` combines the verified cover and Spotify-link operations into
 one programming session. It writes the e-paper image first and the NDEF link
 last so a tag already containing a Spotify link does not open it before the
 cover transfer starts.
@@ -22,6 +22,8 @@ raw bytes are already preserved in `docs/hardware/FSTN11m_FACTORY_NDEF.md`, and
 the app saves another private backup immediately before writing.
 
 1. Share an album or playlist from Spotify to rEcords.
+   Both full links and newer `open.spotify.com/s/...` shares should resolve to
+   the canonical album or playlist URL.
 2. Confirm the title and use **Original** / **E-paper preview** to compare the
    source cover with its 200 x 200 monochrome rendering.
    Optionally tap **Choose image**, select a wide or tall photo from the phone,

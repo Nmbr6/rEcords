@@ -16,9 +16,8 @@ data class SpotifyContentLink(
 sealed interface SpotifyLinkParseResult {
     data class Supported(val link: SpotifyContentLink) : SpotifyLinkParseResult
 
-    /** spotify.link must be resolved before its entity type and canonical URL are known. */
+    /** Spotify short links must be resolved before their entity and canonical URL are known. */
     data class ShortLink(val url: String) : SpotifyLinkParseResult
 
     data object NoSupportedLink : SpotifyLinkParseResult
 }
-

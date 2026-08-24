@@ -7,6 +7,7 @@ object SpotifyShareParser {
     private val spotifyUriPattern =
         Regex("""spotify:(album|playlist):([A-Za-z0-9]{10,64})""", RegexOption.IGNORE_CASE)
     private val entityIdPattern = Regex("[A-Za-z0-9]{10,64}")
+    private val shortLinkTokenPattern = Regex("[A-Za-z0-9_-]{5,128}")
     private val trailingPunctuation = charArrayOf('.', ',', ';', '!', '?', ')', ']', '}', '>')
 
     fun parse(sharedText: String?): SpotifyLinkParseResult {
@@ -59,8 +60,31 @@ object SpotifyShareParser {
 
     private fun parseOpenSpotifyUrl(uri: URI): SpotifyLinkParseResult {
         val pathParts = uri.path.split('/').filter(String::isNotBlank)
-        val entityOffset = if (pathParts.firstOrNull()?.startsWith("intl-") == true) 1 else 0
+        var entityOffset = if (pathParts.firstOrNull()?.startsWith("intl-") == true) 1 else 0
         if (pathParts.size < entityOffset + 2) return SpotifyLinkParseResult.NoSupportedLink
+
+        if (pathParts[entityOffset].equals("s", ignoreCase = true)) {
+            val token = pathParts[entityOffset + 1]
+            if (pathParts.size != entityOffset + 2 || !shortLinkTokenPattern.matches(token)) {
+                return SpotifyLinkParseResult.NoSupportedLink
+            }
+            return SpotifyLinkParseResult.ShortLink(
+                URI(
+                    "https",
+                    null,
+                    "open.spotify.com",
+                    -1,
+                    uri.rawPath,
+                    uri.rawQuery,
+                    null,
+                ).toASCIIString(),
+            )
+        }
+
+        if (pathParts[entityOffset].equals("embed", ignoreCase = true)) {
+            entityOffset += 1
+            if (pathParts.size < entityOffset + 2) return SpotifyLinkParseResult.NoSupportedLink
+        }
 
         val type = SpotifyEntityType.entries.firstOrNull {
             it.pathSegment.equals(pathParts[entityOffset], ignoreCase = true)
@@ -71,4 +95,3 @@ object SpotifyShareParser {
         return SpotifyLinkParseResult.Supported(SpotifyContentLink(type, entityId))
     }
 }
-

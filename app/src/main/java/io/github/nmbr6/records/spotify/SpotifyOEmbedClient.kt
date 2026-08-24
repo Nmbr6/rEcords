@@ -17,9 +17,28 @@ data class SpotifyPreview(
     val thumbnail: Bitmap,
 )
 
+data class ResolvedSpotifyPreview(
+    val link: SpotifyContentLink,
+    val preview: SpotifyPreview,
+)
+
 class SpotifyOEmbedClient {
-    fun fetchPreview(link: SpotifyContentLink): SpotifyPreview {
-        val encodedUrl = URLEncoder.encode(link.canonicalUrl, StandardCharsets.UTF_8.name())
+    fun fetchPreview(link: SpotifyContentLink): SpotifyPreview =
+        fetchOEmbed(link.canonicalUrl).second
+
+    fun resolvePreview(shortUrl: String): ResolvedSpotifyPreview {
+        check(SpotifyShareParser.parse(shortUrl) is SpotifyLinkParseResult.ShortLink) {
+            "This is not a supported Spotify short link"
+        }
+        val (json, preview) = fetchOEmbed(shortUrl)
+        val iframeUrl = json.optString("iframe_url")
+        val resolved = SpotifyShareParser.parse(iframeUrl) as? SpotifyLinkParseResult.Supported
+            ?: error("Spotify did not return an album or playlist for this link")
+        return ResolvedSpotifyPreview(resolved.link, preview)
+    }
+
+    private fun fetchOEmbed(targetUrl: String): Pair<JSONObject, SpotifyPreview> {
+        val encodedUrl = URLEncoder.encode(targetUrl, StandardCharsets.UTF_8.name())
         val metadataUrl = "https://open.spotify.com/oembed?url=$encodedUrl"
         val metadataBytes = getBytes(metadataUrl, MAX_METADATA_BYTES, "application/json")
         val json = JSONObject(String(metadataBytes, StandardCharsets.UTF_8))
@@ -34,10 +53,10 @@ class SpotifyOEmbedClient {
         val bitmap = BitmapFactory.decodeByteArray(thumbnailBytes, 0, thumbnailBytes.size)
             ?: error("Spotify returned an unreadable cover image")
 
-        return SpotifyPreview(
-            title = title,
-            thumbnailUrl = thumbnailUrl,
-            thumbnail = bitmap,
+        return json to SpotifyPreview(
+            title,
+            thumbnailUrl,
+            bitmap,
         )
     }
 

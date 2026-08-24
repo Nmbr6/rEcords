@@ -24,7 +24,8 @@ NDEF record and a correct display image after the same programming session.
 
 - Finish cold-start and warm-start `ACTION_SEND text/plain` handling.
 - [x] Accept manually pasted Spotify album and playlist URLs.
-- Resolve `spotify.link` redirects and revalidate the final URL.
+- [x] Resolve `spotify.link` and `open.spotify.com/s` shares and revalidate the
+  final album or playlist URL.
 - [x] Add the Spotify oEmbed client and explicit network errors.
 - [x] Display title, entity type, cover, and canonical URL.
 - Add parser, redirect, and metadata fixture tests.

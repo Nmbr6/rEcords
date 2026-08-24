@@ -48,6 +48,27 @@ class SpotifyShareParserTest {
     }
 
     @Test
+    fun `marks open spotify s links for network resolution`() {
+        val result = SpotifyShareParser.parse("https://open.spotify.com/s/yM6i3hH?si=abc")
+
+        val shortLink = assertIs<SpotifyLinkParseResult.ShortLink>(result)
+        assertEquals("https://open.spotify.com/s/yM6i3hH?si=abc", shortLink.url)
+    }
+
+    @Test
+    fun `accepts the canonical entity from an oembed iframe`() {
+        val result = SpotifyShareParser.parse(
+            "https://open.spotify.com/embed/album/0K5FvRzJl6iTKikI9tMdAB?utm_source=oembed",
+        )
+
+        val supported = assertIs<SpotifyLinkParseResult.Supported>(result)
+        assertEquals(
+            "https://open.spotify.com/album/0K5FvRzJl6iTKikI9tMdAB",
+            supported.link.canonicalUrl,
+        )
+    }
+
+    @Test
     fun `rejects tracks because the MVP only supports albums and playlists`() {
         val result = SpotifyShareParser.parse(
             "https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl",

@@ -24,6 +24,10 @@ write/read-back, and a normal tap that opens the Spotify link. Non-square
 sources are center-cropped before conversion so they are not stretched or
 letterboxed.
 
+Both full Spotify URLs and Spotify's shorter `spotify.link` / `open.spotify.com/s`
+share formats are accepted. Short links are resolved to a stable album or
+playlist URL before anything is written to NFC.
+
 The current test build combines those operations into one image-first,
 link-last session. It starts without a confirmation dialog, offers **Cancel**
 while waiting for the tag, reports image-transfer progress, and keeps NFC

@@ -210,10 +210,43 @@ class MainActivity : ComponentActivity() {
         previewJob?.cancel()
         imageSelectionInProgress = false
         showEpaperPreview = true
-        if (parsed is SpotifyLinkParseResult.Supported) {
-            loadSpotifyPreview(parsed.link)
-        } else {
-            spotifyPreviewState = SpotifyPreviewUiState.Idle
+        when (parsed) {
+            is SpotifyLinkParseResult.Supported -> loadSpotifyPreview(parsed.link)
+            is SpotifyLinkParseResult.ShortLink -> resolveSpotifyPreview(parsed)
+            SpotifyLinkParseResult.NoSupportedLink -> {
+                spotifyPreviewState = SpotifyPreviewUiState.Idle
+            }
+        }
+    }
+
+    private fun resolveSpotifyPreview(shortLink: SpotifyLinkParseResult.ShortLink) {
+        spotifyPreviewState = SpotifyPreviewUiState.Loading
+        previewJob = lifecycleScope.launch {
+            try {
+                val (resolved, epaperPreview) = withContext(Dispatchers.IO) {
+                    val loaded = spotifyOEmbedClient.resolvePreview(shortLink.url)
+                    loaded to EpaperPreviewRenderer.renderMonochrome(loaded.preview.thumbnail)
+                }
+                val currentShortLink = shareResult as? SpotifyLinkParseResult.ShortLink
+                if (currentShortLink?.url != shortLink.url) return@launch
+
+                shareResult = SpotifyLinkParseResult.Supported(resolved.link)
+                manualLinkText = resolved.link.canonicalUrl
+                spotifyPreviewState = SpotifyPreviewUiState.Success(
+                    link = resolved.link,
+                    preview = resolved.preview,
+                    sourceImage = resolved.preview.thumbnail,
+                    epaperPreview = epaperPreview,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if ((shareResult as? SpotifyLinkParseResult.ShortLink)?.url == shortLink.url) {
+                    spotifyPreviewState = SpotifyPreviewUiState.Failed(
+                        error.message ?: "Could not resolve this Spotify link",
+                    )
+                }
+            }
         }
     }
 
@@ -643,10 +676,16 @@ private fun SpotifyLinkCard(
                     "Use a Spotify album or playlist link.",
                     color = MaterialTheme.colorScheme.error,
                 )
-                is SpotifyLinkParseResult.ShortLink -> Text(
-                    "This Spotify short link cannot be resolved yet. Copy its full open.spotify.com link.",
-                    color = MaterialTheme.colorScheme.error,
-                )
+                is SpotifyLinkParseResult.ShortLink -> when (previewState) {
+                    SpotifyPreviewUiState.Loading -> Text("Opening Spotify link…")
+                    is SpotifyPreviewUiState.Failed -> Text(
+                        previewState.message,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    SpotifyPreviewUiState.Idle,
+                    is SpotifyPreviewUiState.Success,
+                    -> Unit
+                }
                 is SpotifyLinkParseResult.Supported -> {
                     Text(
                         "${result.link.entityType.name.lowercase().replaceFirstChar(Char::uppercase)} ready",
